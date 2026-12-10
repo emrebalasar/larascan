@@ -92,6 +92,9 @@ vendor/bin/larascan --used
 # Show only the unused Laravel features:
 vendor/bin/larascan --unused
 
+# Restrict the report and its adoption metrics to one capability type (case-insensitive).
+vendor/bin/larascan --type=helper
+
 # Scan a specific directory or service path:
 vendor/bin/larascan app/Services
 
@@ -128,6 +131,9 @@ php artisan native:stats --used
 
 # Filter by unused only:
 php artisan native:stats --unused
+
+# Filter by facade, helper, or utility, in any report format.
+php artisan native:stats --type=utility --unused
 
 # Export a standalone HTML report:
 php artisan native:stats --format=html

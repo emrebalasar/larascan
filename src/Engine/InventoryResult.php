@@ -36,6 +36,17 @@ final class InventoryResult
         return $this->items;
     }
 
+    public function filterByType(InventoryType $type): self
+    {
+        return new self(
+            array_filter($this->items, static fn (array $item): bool => $item['type'] === $type->value),
+            $this->scannedFilesCount,
+            $this->scannedPath,
+            $this->laravelVersion,
+            $this->parseErrors,
+        );
+    }
+
     /**
      * Filter only items that are used (count > 0), sorted by count desc.
      *
