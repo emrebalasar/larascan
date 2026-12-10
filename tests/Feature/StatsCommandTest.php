@@ -45,6 +45,53 @@ class StatsCommandTest extends TestCase
         $this->assertJson(Artisan::output());
     }
 
+    public function test_type_filters_both_lists_and_recalculates_metrics(): void
+    {
+        $parameters = [
+            'path' => $this->workbenchPath(),
+            '--format' => 'json',
+        ];
+
+        $this->assertSame(0, Artisan::call(StatsCommand::COMMAND_NAME, $parameters));
+        $all = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        $helpers = static fn (array $items): array => array_filter(
+            $items,
+            static fn (array $item): bool => $item['type'] === 'Helper'
+        );
+
+        $used = $helpers($all['used']);
+        $unused = $helpers($all['unused']);
+        $total = count($used) + count($unused);
+
+        $this->assertNotEmpty($used);
+        $this->assertNotEmpty($unused);
+        $this->assertLessThan($all['total_tracked'], $total);
+
+        $this->assertSame(0, Artisan::call(StatsCommand::COMMAND_NAME, $parameters + ['--type' => 'hELpER']));
+        $filtered = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame($used, $filtered['used']);
+        $this->assertSame($unused, $filtered['unused']);
+        $this->assertSame($total, $filtered['total_tracked']);
+        $this->assertSame(count($used), $filtered['used_count']);
+        $this->assertSame(count($unused), $filtered['unused_count']);
+        $this->assertEquals(round(count($used) / $total * 100, 1), $filtered['adoption_rate']);
+        $this->assertSame($all['scanned_path'], $filtered['scanned_path']);
+        $this->assertSame($all['scanned_files_count'], $filtered['scanned_files_count']);
+        $this->assertSame($all['laravel_version'], $filtered['laravel_version']);
+    }
+
+    public function test_it_rejects_an_invalid_type(): void
+    {
+        $exitCode = Artisan::call(StatsCommand::COMMAND_NAME, [
+            'path' => $this->workbenchPath(),
+            '--type' => 'foo',
+        ]);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('Invalid type "foo". Choose facade, helper, or utility.', Artisan::output());
+    }
+
     public function test_it_executes_artisan_command_with_formatted_output(): void
     {
         $exitCode = Artisan::call(StatsCommand::COMMAND_NAME, [

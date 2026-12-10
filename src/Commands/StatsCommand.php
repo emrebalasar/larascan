@@ -7,6 +7,7 @@ namespace Larascan\Commands;
 use Illuminate\Console\Command;
 use Larascan\Engine\InventoryResult;
 use Larascan\Engine\InventoryScanner;
+use Larascan\Engine\InventoryType;
 use Larascan\Support\HtmlFormatter;
 use Larascan\Support\MarkdownFormatter;
 use Larascan\Support\PathResolver;
@@ -67,6 +68,7 @@ class StatsCommand extends Command
         $this->addOption('no-skip-tests', null, InputOption::VALUE_NONE, 'Do not skip tests directory');
         $this->addOption('used', null, InputOption::VALUE_NONE, 'Show only used Laravel 13 features');
         $this->addOption('unused', null, InputOption::VALUE_NONE, 'Show only unused Laravel 13 features');
+        $this->addOption('type', null, InputOption::VALUE_REQUIRED, 'Filter by capability type: facade, helper, or utility');
         $this->addOption(
             'json',
             null,
@@ -99,6 +101,18 @@ class StatsCommand extends Command
             $this->error('Do not combine --used with --unused.');
 
             return Command::FAILURE;
+        }
+
+        $rawType = $this->option('type');
+        $type = null;
+
+        if ($rawType !== null) {
+            $type = InventoryType::tryFromName($rawType);
+            if ($type === null) {
+                $this->error(sprintf('Invalid type "%s". Choose facade, helper, or utility.', $rawType));
+
+                return Command::FAILURE;
+            }
         }
 
         $formatOption = $this->option('format');
@@ -155,6 +169,10 @@ class StatsCommand extends Command
 
         $activeScanner = $scanner ?? $this->scanner ?? $this->resolveScanner();
         $result = $activeScanner->scan($path, $skipTests);
+
+        if ($type !== null) {
+            $result = $result->filterByType($type);
+        }
 
         if ($format === ReportFormat::Table) {
             $this->renderTableOutput($result, usedOnly: $usedOnly, unusedOnly: $unusedOnly);
