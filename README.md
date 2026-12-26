@@ -113,6 +113,9 @@ vendor/bin/larascan --format=markdown -o docs/laravel-adoption.md
 # Use the short Markdown alias or select JSON through --format:
 vendor/bin/larascan --format=md
 vendor/bin/larascan --format=json
+
+# Fail the build (exit code 1) when adoption is below 30%:
+vendor/bin/larascan --min-rate=30
 ```
 
 ### 2. Artisan Command
@@ -135,6 +138,9 @@ php artisan native:stats --format=html
 # Write the report directly to a file.
 # The .html extension lets Larascan infer the format:
 php artisan native:stats --output=report.html
+
+# Use it as a CI quality gate with any report format:
+php artisan native:stats --format=markdown --min-rate=25
 ```
 
 ## Configuration (Optional)

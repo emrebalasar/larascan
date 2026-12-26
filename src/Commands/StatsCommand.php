@@ -85,6 +85,12 @@ class StatsCommand extends Command
             InputOption::VALUE_REQUIRED,
             'Write json, markdown, or html report directly to a file'
         );
+        $this->addOption(
+            'min-rate',
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Fail when the adoption rate is below this percentage (0-100)'
+        );
     }
 
     public function handle(?InventoryScanner $scanner = null): int
@@ -99,6 +105,18 @@ class StatsCommand extends Command
             $this->error('Do not combine --used with --unused.');
 
             return Command::FAILURE;
+        }
+
+        $minRate = $this->option('min-rate');
+
+        if ($minRate !== null) {
+            if (! is_numeric($minRate) || (float) $minRate < 0 || (float) $minRate > 100) {
+                $this->error('The --min-rate option requires a number between 0 and 100.');
+
+                return Command::FAILURE;
+            }
+
+            $minRate = (float) $minRate;
         }
 
         $formatOption = $this->option('format');
@@ -159,18 +177,45 @@ class StatsCommand extends Command
         if ($format === ReportFormat::Table) {
             $this->renderTableOutput($result, usedOnly: $usedOnly, unusedOnly: $unusedOnly);
 
-            return Command::SUCCESS;
+            return $this->checkMinRate($result, $minRate);
         }
 
         $content = $this->formatExportableReport($format, $result, $usedOnly, $unusedOnly);
 
         if ($outputPath !== null) {
-            return $this->writeReport($outputPath, $content);
+            $exitCode = $this->writeReport($outputPath, $content);
+
+            return $exitCode === Command::SUCCESS
+                ? $this->checkMinRate($result, $minRate)
+                : $exitCode;
         }
 
         $this->output->writeln($content);
 
-        return Command::SUCCESS;
+        return $this->checkMinRate($result, $minRate);
+    }
+
+    private function checkMinRate(InventoryResult $result, ?float $minRate): int
+    {
+        if ($minRate === null || $result->getAdoptionRate() >= $minRate) {
+            return Command::SUCCESS;
+        }
+
+        // Written to stderr so that a report piped from stdout stays valid.
+        $this->output->getErrorStyle()->writeln(sprintf(
+            '<error>Adoption rate %s%% is below the required %s%% threshold.</error>',
+            number_format($result->getAdoptionRate(), 1),
+            $this->formatThreshold($minRate)
+        ));
+
+        return Command::FAILURE;
+    }
+
+    private function formatThreshold(float $minRate): string
+    {
+        return round($minRate, 1) === $minRate
+            ? number_format($minRate, 1)
+            : (string) $minRate;
     }
 
     private function formatExportableReport(
