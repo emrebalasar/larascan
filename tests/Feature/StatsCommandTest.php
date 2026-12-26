@@ -342,6 +342,79 @@ class StatsCommandTest extends TestCase
         $this->assertStringContainsString('USED LARAVEL CAPABILITIES', $output);
     }
 
+    public function test_it_passes_when_adoption_rate_meets_the_minimum(): void
+    {
+        foreach (['0', (string) $this->workbenchAdoptionRate()] as $minRate) {
+            $exitCode = Artisan::call(StatsCommand::COMMAND_NAME, [
+                'path' => $this->workbenchPath(),
+                '--min-rate' => $minRate,
+            ]);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertStringNotContainsString('is below the required', Artisan::output());
+        }
+    }
+
+    public function test_it_fails_when_adoption_rate_is_below_the_minimum(): void
+    {
+        $expected = sprintf(
+            'Adoption rate %s%% is below the required 100.0%% threshold.',
+            number_format($this->workbenchAdoptionRate(), 1)
+        );
+
+        foreach (['table', 'json', 'markdown', 'html'] as $format) {
+            $exitCode = Artisan::call(StatsCommand::COMMAND_NAME, [
+                'path' => $this->workbenchPath(),
+                '--format' => $format,
+                '--min-rate' => '100',
+            ]);
+
+            $this->assertSame(1, $exitCode);
+            $this->assertStringContainsString($expected, Artisan::output());
+        }
+    }
+
+    public function test_it_still_writes_the_report_when_adoption_rate_is_below_the_minimum(): void
+    {
+        $outputFile = sys_get_temp_dir()
+            . DIRECTORY_SEPARATOR
+            . 'larascan-min-rate-'
+            . uniqid('', true)
+            . '.json';
+
+        try {
+            $exitCode = Artisan::call(StatsCommand::COMMAND_NAME, [
+                'path' => $this->workbenchPath(),
+                '--output' => $outputFile,
+                '--min-rate' => '100',
+            ]);
+
+            $this->assertSame(1, $exitCode);
+            $this->assertFileExists($outputFile);
+            $this->assertJson((string) file_get_contents($outputFile));
+        } finally {
+            if (is_file($outputFile)) {
+                unlink($outputFile);
+            }
+        }
+    }
+
+    public function test_it_rejects_an_invalid_minimum_rate(): void
+    {
+        foreach (['abc', '', '-1', '100.1'] as $minRate) {
+            $exitCode = Artisan::call(StatsCommand::COMMAND_NAME, [
+                'path' => $this->workbenchPath(),
+                '--min-rate' => $minRate,
+            ]);
+
+            $this->assertSame(1, $exitCode);
+            $this->assertStringContainsString(
+                'The --min-rate option requires a number between 0 and 100.',
+                Artisan::output()
+            );
+        }
+    }
+
     public function test_it_filters_markdown_output_with_used_option(): void
     {
         $exitCode = Artisan::call(StatsCommand::COMMAND_NAME, [
@@ -410,5 +483,15 @@ class StatsCommandTest extends TestCase
 
         $this->assertStringContainsString('<p>None</p>', $output);
         $this->assertStringContainsString('Total capabilities</dt><dd>0</dd>', $output);
+    }
+
+    private function workbenchAdoptionRate(): float
+    {
+        Artisan::call(StatsCommand::COMMAND_NAME, [
+            'path' => $this->workbenchPath(),
+            '--format' => 'json',
+        ]);
+
+        return (float) json_decode(Artisan::output(), true)['adoption_rate'];
     }
 }
